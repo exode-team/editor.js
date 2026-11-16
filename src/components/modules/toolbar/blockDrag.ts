@@ -2,11 +2,11 @@ import type Block from '../../block';
 import type { EditorModules } from '../../../types-internal/editor-modules';
 
 /**
- * exode: dragging a Block by the Block Tunes toggler (⠿), sortable as in dnd-kit.
+ * exode: dragging a Block by the Block Tunes toggler (⠿).
  *
  * A press without a move is a click: the settings open as before. A move of a few pixels starts the drag:
- * a copy of the Block follows the pointer, the Block itself stays as a faded placeholder, the other Blocks
- * slide apart to open the gap where it drops, the scroll container scrolls near its edges. The drop moves the
+ * a copy of the Block follows the pointer, the Block itself is hidden (the other Blocks close up), a line between
+ * the Blocks shows where it drops, the scroll container scrolls near its edges. The drop moves the
  * Block by BlockManager.move (so the 'block-moved' event and the collaborative order go as for the menu) and the
  * Block glides from the copy into its place. Pointer events: a mouse and a finger alike; Escape cancels.
  */
@@ -16,7 +16,7 @@ export default class BlockDrag {
    */
   public static readonly CSS = {
     dragging: 'ce-block--dragging',
-    shifting: 'ce-block--drag-shifting',
+    line: 'ce-block-drop-line',
     ghost: 'ce-block-drag-ghost',
     editorDragging: 'codex-editor--dragging-block',
   };
@@ -71,9 +71,9 @@ export default class BlockDrag {
   private ghostTop = 0;
 
   /**
-   * The height the Block takes in the flow: the other Blocks slide by it
+   * The line where the Block drops
    */
-  private slotHeight = 0;
+  private line: HTMLElement | null = null;
 
   private scrollFrame: number | null = null;
 
@@ -194,10 +194,8 @@ export default class BlockDrag {
    * The press became a drag: the copy of the Block, the placeholder, the scroll loop
    */
   private begin(): void {
-    const { BlockSettings, BlockManager, UI } = this.editor;
+    const { BlockSettings, UI } = this.editor;
     const holder = this.block!.holder;
-    const index = BlockManager.blocks.indexOf(this.block!);
-    const next = BlockManager.blocks[index + 1];
     const rect = holder.getBoundingClientRect();
 
     this.dragging = true;
@@ -207,8 +205,6 @@ export default class BlockDrag {
     }
 
     this.toolbar.closeToolbox();
-
-    this.slotHeight = next !== undefined ? next.holder.offsetTop - holder.offsetTop : holder.offsetHeight;
 
     this.ghost = holder.cloneNode(true) as HTMLElement;
     this.ghost.classList.add(BlockDrag.CSS.ghost);
@@ -223,11 +219,10 @@ export default class BlockDrag {
     holder.classList.add(BlockDrag.CSS.dragging);
     UI.nodes.wrapper.classList.add(BlockDrag.CSS.editorDragging);
 
-    BlockManager.blocks.forEach((block) => {
-      if (block !== this.block) {
-        block.holder.classList.add(BlockDrag.CSS.shifting);
-      }
-    });
+    this.line = document.createElement('div');
+    this.line.classList.add(BlockDrag.CSS.line);
+    this.line.hidden = true;
+    UI.nodes.wrapper.appendChild(this.line);
 
     this.scrollFrame = window.requestAnimationFrame(this.autoScroll);
   }
@@ -244,44 +239,39 @@ export default class BlockDrag {
   }
 
   /**
-   * The index the Block drops before, by the middles of the Blocks in their places before the drag
-   * (offsetTop ignores the slides), and the slides that open the gap there
+   * The index the Block drops before, by the middles of the other Blocks (the dragged one is hidden), and the line
+   * there: on the top edge of the Block it drops before, below the last one at the end. A drop next to its own place
+   * keeps the Block where it was
    */
   private updateTarget(): void {
     const { BlockManager, UI } = this.editor;
     const { blocks } = BlockManager;
     const fromIndex = blocks.indexOf(this.block!);
-    const wrapperTop = UI.nodes.wrapper.getBoundingClientRect().top;
+    const others = blocks.filter((block) => block !== this.block);
 
-    let index = blocks.findIndex((block) => {
-      const middle = wrapperTop + block.holder.offsetTop + block.holder.offsetHeight / 2;
-
-      return this.lastY < middle;
-    });
-
-    if (index === -1) {
-      index = blocks.length;
+    if (others.length === 0 || this.line === null) {
+      return;
     }
 
-    const keepsPlace = index === fromIndex || index === fromIndex + 1;
+    const position = others.findIndex(({ holder }) => {
+      const rect = holder.getBoundingClientRect();
 
-    this.targetIndex = keepsPlace ? null : index;
-
-    blocks.forEach((block, blockIndex) => {
-      if (block === this.block) {
-        return;
-      }
-
-      let shift = 0;
-
-      if (!keepsPlace && fromIndex < index && blockIndex > fromIndex && blockIndex < index) {
-        shift = -this.slotHeight;
-      } else if (!keepsPlace && index < fromIndex && blockIndex >= index && blockIndex < fromIndex) {
-        shift = this.slotHeight;
-      }
-
-      block.holder.style.transform = shift === 0 ? '' : `translateY(${shift}px)`;
+      return this.lastY < rect.top + rect.height / 2;
     });
+    const before = position === -1 ? null : others[position];
+    const index = before === null ? blocks.length : blocks.indexOf(before);
+
+    this.targetIndex = index === fromIndex || index === fromIndex + 1 ? null : index;
+
+    const wrapperRect = UI.nodes.wrapper.getBoundingClientRect();
+    const edgeBlock = before ?? others[others.length - 1];
+    const edgeRect = edgeBlock.holder.getBoundingClientRect();
+    const content = (edgeBlock.holder.querySelector('.ce-block__content') ?? edgeBlock.holder).getBoundingClientRect();
+
+    this.line.hidden = false;
+    this.line.style.top = `${(before === null ? edgeRect.bottom : edgeRect.top) - wrapperRect.top}px`;
+    this.line.style.left = `${content.left - wrapperRect.left}px`;
+    this.line.style.width = `${content.width}px`;
   }
 
   /**
@@ -372,12 +362,7 @@ export default class BlockDrag {
     }
 
     this.ghost?.remove();
-
-    /** The slides are dropped at once: after the move the Blocks stand where they slid to */
-    BlockManager.blocks.forEach(({ holder }) => {
-      holder.classList.remove(BlockDrag.CSS.shifting);
-      holder.style.transform = '';
-    });
+    this.line?.remove();
 
     block?.holder.classList.remove(BlockDrag.CSS.dragging);
     UI.nodes.wrapper.classList.remove(BlockDrag.CSS.editorDragging);
@@ -388,6 +373,7 @@ export default class BlockDrag {
     this.pointerId = null;
     this.targetIndex = null;
     this.ghost = null;
+    this.line = null;
     this.scrollFrame = null;
 
     if (!wasDragging || block === null) {

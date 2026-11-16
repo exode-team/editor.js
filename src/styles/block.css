@@ -91,14 +91,24 @@
 }
 
 /**
- * exode: dragging a Block by the toggler, sortable as in dnd-kit
+ * exode: dragging a Block by the toggler: a copy follows the pointer, the Block is hidden, a line shows the drop
  */
 .ce-block--dragging {
-  opacity: 0.3;
+  display: none;
 }
 
-.ce-block--drag-shifting {
-  transition: transform 200ms cubic-bezier(0.2, 0, 0, 1);
+/**
+ * The line where the dragged Block drops. Colors are plain values, not var() with a fallback: the build puts the
+ * fallback in place of var(); the app sets its own colors by a more specific selector
+ */
+.ce-block-drop-line {
+  position: absolute;
+  z-index: 9;
+  height: 2px;
+  margin-top: -1px;
+  border-radius: 1px;
+  background: #388ae5;
+  pointer-events: none;
 }
 
 .ce-block-drag-ghost {
@@ -106,9 +116,9 @@
   z-index: 10;
   margin: 0;
   pointer-events: none;
-  border-radius: var(--ce-drag-ghost-radius, 8px);
-  background: var(--ce-drag-ghost-background, #fff);
-  box-shadow: var(--ce-drag-ghost-shadow, 0 12px 32px rgba(0, 0, 0, 0.18), 0 2px 6px rgba(0, 0, 0, 0.12));
+  border-radius: 8px;
+  background: #fff;
+  box-shadow: 0 12px 32px rgba(0, 0, 0, 0.18), 0 2px 6px rgba(0, 0, 0, 0.12);
   opacity: 0.96;
   will-change: transform;
 }
@@ -117,4 +127,9 @@
 .codex-editor--dragging-block * {
   cursor: grabbing !important;
   user-select: none;
+}
+
+/** The ⠿ and + of the hidden Block do not hang where it was */
+.codex-editor--dragging-block .ce-toolbar {
+  opacity: 0;
 }
