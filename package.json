@@ -1,6 +1,6 @@
 {
   "name": "@exode-team/editorjs",
-  "version": "2.31.10",
+  "version": "2.31.11",
   "description": "Editor.js — open source block-style WYSIWYG editor with JSON output",
   "main": "dist/editorjs.umd.js",
   "module": "dist/editorjs.mjs",

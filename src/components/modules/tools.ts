@@ -109,9 +109,17 @@ export default class Tools extends Module {
     this.validateTools();
 
     /**
-     * Assign internal tools
+     * Assign internal tools. The paragraph configured by the user takes the user's place among the tools: the Toolbox
+     * («+» and «/») lists the tools in this order, so a tool the user puts before the paragraph is shown above it
      */
-    this.config.tools = _.deepMerge({}, this.internalTools, this.config.tools);
+    const userToolNames = Object.keys(this.config.tools ?? {});
+    const internalToolNames = Object.keys(this.internalTools)
+      .filter((name) => name !== 'paragraph' || !userToolNames.includes('paragraph'));
+    const mergedTools = _.deepMerge({}, this.internalTools, this.config.tools);
+
+    this.config.tools = Object.fromEntries(
+      Array.from(new Set([...internalToolNames, ...userToolNames])).map((name) => [name, mergedTools[name]])
+    );
 
     if (!Object.prototype.hasOwnProperty.call(this.config, 'tools') || Object.keys(this.config.tools).length === 0) {
       throw Error('Can\'t start without tools');
